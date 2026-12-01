@@ -1,0 +1,73 @@
+#include "../common.dtsi"
+
+#define MAC_GESTURE 7
+#define GESTURE 8
+
+#include "../../config/gestures.dtsi"
+#include <behaviors/pointer_mode.dtsi>
+#include "../../boards/shields/dax5/trackball_processors.dtsi"
+
+#define EMPTY_LAYER(name) name { bindings = <&trans &trans &trans &trans>; }
+
+// A gesture is recognized from the movement before the modes, so a mode that slows the pointer
+// does not shrink it. The first free slot is set to a tenth, which would take the leftward stroke
+// below the stroke size. The stroke, downward once tb_pointer has turned it, is drawn with the
+// Gesture key held (its gesture fires at 1000 ms), then with the mode held too (the same gesture
+// at 2000 ms), and with the mode alone, as a pointer slowed to a tenth (at 3000 ms). The listener
+// is dax5_R.overlay's.
+&tb_mode_0 {
+    scale-divisor = <10>;
+};
+/ {
+    keymap {
+        compatible = "zmk,keymap";
+        default_layer {
+            bindings = <&mo GESTURE &dax_mode_hold 2 &none &none>;
+        };
+        EMPTY_LAYER(layer_1);
+        EMPTY_LAYER(layer_2);
+        EMPTY_LAYER(layer_3);
+        EMPTY_LAYER(layer_4);
+        EMPTY_LAYER(layer_5);
+        EMPTY_LAYER(layer_6);
+        EMPTY_LAYER(layer_7);
+        EMPTY_LAYER(layer_8);
+    };
+
+    mock_trackball: mock_trackball {
+        compatible = "zmk,input-mock";
+        event-startup-delay = <1000>;
+        event-period = <1000>;
+        events
+            = <INPUT_EV_REL INPUT_REL_X (-300) 1>
+            , <INPUT_EV_REL INPUT_REL_X (-300) 1>
+            , <INPUT_EV_REL INPUT_REL_X (-300) 1>
+            , <INPUT_EV_REL INPUT_REL_X (-300) 1>
+            ;
+    };
+
+    trackball_listener {
+        compatible = "zmk,input-listener";
+        device = <&mock_trackball>;
+        input-processors
+            = <&tb_pointer>, <&tb_scroll>, <&dax_gestures>
+            , <&tb_mode_0>, <&tb_mode_1>, <&tb_mode_2>, <&tb_mode_3>, <&tb_mode_4>, <&tb_mode_5>
+            ;
+    };
+};
+
+// Reports arrive at 1000, 2000 and 3000 ms. Each delay is the gap to the next key event:
+// Gesture held 700-1400, Gesture and the mode held 1500-2500 (the mode from 1600), the mode alone
+// held 2600-3500.
+&kscan {
+    events = <
+        ZMK_MOCK_PRESS(0,0,700)
+        ZMK_MOCK_RELEASE(0,0,100)
+        ZMK_MOCK_PRESS(0,0,100)
+        ZMK_MOCK_PRESS(0,1,900)
+        ZMK_MOCK_RELEASE(0,0,100)
+        ZMK_MOCK_RELEASE(0,1,100)
+        ZMK_MOCK_PRESS(0,1,900)
+        ZMK_MOCK_RELEASE(0,1,10)
+    >;
+};

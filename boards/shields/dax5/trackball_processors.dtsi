@@ -11,8 +11,8 @@
   //
   // `tb_pointer` owns the sensor orientation. The processor inverts by the axis
   // an event had before the swap, so `xy-swap; x-invert;` is what
-  // `zip_xy_transform (XY_SWAP | Y_INVERT)` used to do. It runs first in the
-  // Scroll chain too, so its scale also multiplies scrolling.
+  // `zip_xy_transform (XY_SWAP | Y_INVERT)` used to do. It runs before
+  // `tb_scroll`, so its scale also multiplies scrolling.
   tb_pointer: tb_pointer {
     compatible = "dax,input-processor-pointer";
     display-name = "Pointer";
@@ -24,15 +24,39 @@
     #input-processor-cells = <0>;
   };
 
-  // Replaces `zip_scroll_transform (Y_INVERT)` + `zip_scroll_scaler 1 64` on the Scroll layer.
+  // Turns movement into scrolling while one of its layers is active, so a settings app chooses the
+  // scroll layer through `layers`. A layer override of the listener would fix it at build time.
+  // It runs after `tb_pointer` on every report and passes them through on any other layer.
   tb_scroll: tb_scroll {
     compatible = "dax,input-processor-pointer";
     display-name = "Scroll";
-    x-codes = <INPUT_REL_HWHEEL>;
-    y-codes = <INPUT_REL_WHEEL>;
+    x-codes = <INPUT_REL_X>;
+    y-codes = <INPUT_REL_Y>;
+    xy-to-scroll;
+    active-layers = <(1 << 5)>;  // The Scroll layer, 6th in keymap order
     y-invert;
     scale-divisor = <64>;
     track-remainders;
     #input-processor-cells = <0>;
   };
+
+  // Free mode slots: a settings app creates a mode by naming one, and a key calls it with
+  // &dax_mode_hold or &dax_mode_toggle. Until then it is off unless called, at x1, with no
+  // direction change, so an unnamed slot changes nothing. They sit after `tb_scroll` and take both
+  // axes of the pointer and of the wheel, so a mode slows scrolling as well.
+#define DAX_MODE_SLOT(name)                                                                        \
+  name: name {                                                                                     \
+    compatible = "dax,input-processor-pointer";                                                    \
+    x-codes = <INPUT_REL_X INPUT_REL_HWHEEL>;                                                      \
+    y-codes = <INPUT_REL_Y INPUT_REL_WHEEL>;                                                       \
+    called-only;                                                                                   \
+    track-remainders;                                                                              \
+    #input-processor-cells = <0>;                                                                  \
+  };
+  DAX_MODE_SLOT(tb_mode_0)
+  DAX_MODE_SLOT(tb_mode_1)
+  DAX_MODE_SLOT(tb_mode_2)
+  DAX_MODE_SLOT(tb_mode_3)
+  DAX_MODE_SLOT(tb_mode_4)
+  DAX_MODE_SLOT(tb_mode_5)
 };
