@@ -48,7 +48,9 @@ ZMK_TESTS_RESYNC=1 just test    # west update のあと
 | `combos` | 実行時 combo の既定値が発火する。`layers` に無いレイヤーが最上位のときは発火しない |
 | `trackball-pointer` / `-fixed` | `tb_pointer` の出力が、置き換え前の `zip_xy_transform (XY_SWAP \| Y_INVERT)` と同じ |
 | `gestures` | `config/gestures.dtsi` の組が、保持しているレイヤーに応じて切り替わる（Gesture → 戻る、MacGesture → Spotlight、何も保持しない → カーソル移動） |
-| `trackball-scroll` / `-fixed` | Scroll レイヤーの出力が、置き換え前の固定の処理と同じ（端数の持ち越しを含む） |
+| `trackball-scroll` / `-fixed` | Scroll レイヤーの出力が、置き換え前の固定の処理と同じ（端数の持ち越しを含む）。`trackball-scroll` は `tb_scroll` の既定のレイヤー（6 番目）で確かめる |
+| `trackball-mode` | ポインターモードのスロット（ここでは 1/3）を保持している間、スクロールも 1/3 になる |
+| `gestures-mode` | モード（1/10）を保持していてもジェスチャーは同じ大きさで認識され、モードだけを保持するとカーソル移動が 1/10 になる |
 
 - Docker が要る。ワークスペースを Docker のボリューム（`dax5-zmk-tests`）に写してから実行する。Zephyr と `modules/` は初回だけ写す
 - `-fixed` の 2 件は比較の基準で、対になるテストと期待値が同じであることに意味がある
@@ -88,14 +90,25 @@ dax5 は PAW3222 (PixArt) を採用する。PMW3610 とは異なり、ドライ�
 
 `trackball_listener` (`zmk,input-listener`) の input-processors チェーン:
 
-- **base chain**: `<&tb_pointer>, <&dax_gestures>`
+- **base chain**: `<&tb_pointer>, <&tb_scroll>, <&dax_gestures>, <&tb_mode_0>` … `<&tb_mode_5>`
   - `tb_pointer` が物理方向 → ユーザ視点方向への補正と倍率を担う（実行時に調整できる。定義は `trackball_processors.dtsi`）
+  - `tb_scroll` は自分の `layers`（既定は Scroll レイヤー = 6 番目、`1 << 5`）のどれかが有効な間だけ X→HWHEEL, Y→WHEEL に変換し、向きの反転と粗さ（既定 1/64、分母が大きいほどゆっくり）を掛ける。それ以外のレイヤーでは素通し。**スクロールするレイヤーは daxial の Trackball 画面（Scroll の Layers）で実行時に変えられる**
   - `dax_gestures` がマウスジェスチャーを判定する（定義は `config/gestures.dtsi`、モジュールは `zmk-dax-modules`）
-- **scroll_override** (Scroll レイヤー = 5): `<&tb_pointer>, <&zip_xy_to_scroll_mapper>, <&tb_scroll>`
-  - `zip_xy_to_scroll_mapper` が X→HWHEEL, Y→WHEEL に変換する
-  - `tb_scroll` が向きの反転と粗さ（既定 1/64、分母が大きいほどゆっくり）を担う
+  - `tb_mode_0`〜`tb_mode_5` はポインターモードの空きスロット（下記）
+- スクロールのレイヤーを listener の layer override（`layers` はビルド時に固定）で持たないのは、実行時に変えられるようにするため（dax6 の ADR-0016 と同じ）
 
-`tb_pointer` は反転を「入替の前の軸」で判定する。`xy-swap-enabled; x-invert;` が、以前の `zip_xy_transform (XY_SWAP | Y_INVERT)` と同じ結果になる。Scroll レイヤーのチェーンでも先頭にいるので、その倍率はスクロールにも掛かる。
+`tb_pointer` は反転を「入替の前の軸」で判定する。`xy-swap; x-invert;` が、以前の `zip_xy_transform (XY_SWAP | Y_INVERT)` と同じ結果になる。`tb_scroll` より前にいるので、その倍率はスクロールにも掛かる。
+
+#### ポインターモード
+
+`dax,input-processor-pointer` の 1 つ 1 つがポインターモードで、`tb_mode_0`〜`tb_mode_5` は `display-name` を持たない空きスロット。daxial で名前を付けるとモードになり、Reset で空きに戻る。
+
+- 空きスロットは `called-only`（キーで呼んだときだけ有効）、×1、向きの変更なしなので、名前が無いうちは何も変えない
+- キーから呼ぶ: `&dax_mode_hold <slot>`（押している間）/ `&dax_mode_toggle <slot>`（押すたびに切替、再起動で切れる）。keymap は `<behaviors/pointer_mode.dtsi>` を include している。`slot` は devicetree の順番で、`tb_pointer` = 0、`tb_scroll` = 1、`tb_mode_0` = 2 … `tb_mode_5` = 7
+- スロットは WHEEL / HWHEEL も受け取るので、モードはスクロールにも効く
+- `dax_gestures` より後ろにいるので、モードでカーソルを遅くしてもジェスチャーの大きさは変わらない
+- 有効なモードはチェーンの順にすべて掛かるので、倍率は掛け算になる
+- 今のところモードを呼ぶキーは keymap に無い。daxial でモードを作り、キーもそこで割り当てる
 
 #### マウスジェスチャー
 
@@ -271,7 +284,7 @@ invert / scroll-layers は **driver Kconfig ではなく ZMK input-processor** �
 |---|---|
 | キー割当・レイヤー名 | 公式 ZMK Studio の RPC |
 | エンコーダーの回転割当（レイヤー別・方向別） | `zmk-dax-modules` の `src/encoder/`（`dax_encoder`、値は `dax_settings` 経由） |
-| トラックボールの向き・倍率、Scroll レイヤーの向き・粗さ | `zmk-dax-modules` の `src/pointer/`（`dax_pointer`、値は `dax_settings` 経由） |
+| トラックボールの向き・倍率、Scroll の向き・粗さ・レイヤー、ポインターモード、マウスレイヤー | `zmk-dax-modules` の `src/pointer/`（`dax_pointer`、値は `dax_settings` 経由） |
 | combo | `zmk-dax-modules` の `src/combo/`（`dax_combo`） |
 | マクロ | `zmk-dax-modules` の `src/macro/`（`dax_macro`） |
 | マウスジェスチャー | `zmk-dax-modules`（`dax_gesture`、値は `dax_settings` 経由） |

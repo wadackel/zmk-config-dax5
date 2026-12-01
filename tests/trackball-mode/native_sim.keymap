@@ -1,0 +1,60 @@
+#include "../common.dtsi"
+#include <behaviors/pointer_mode.dtsi>
+#include "../../boards/shields/dax5/trackball_processors.dtsi"
+
+#define EMPTY_LAYER(name) name { bindings = <&trans &trans &trans &trans>; }
+
+// A mode made at runtime, here the first free slot at a third, slows scrolling too. The same three
+// reports come twice with the Scroll layer held: at 1000-1200 ms as they are, and at 1300-1500 ms
+// while the mode is held. The listener is dax5_R.overlay's, without the gestures.
+&tb_mode_0 {
+    scale-divisor = <3>;
+};
+
+/ {
+    keymap {
+        compatible = "zmk,keymap";
+        default_layer {
+            bindings = <&mo 5 &dax_mode_hold 2 &none &none>;
+        };
+        EMPTY_LAYER(layer_1);
+        EMPTY_LAYER(layer_2);
+        EMPTY_LAYER(layer_3);
+        EMPTY_LAYER(layer_4);
+        EMPTY_LAYER(scroll_layer);
+    };
+
+    mock_trackball: mock_trackball {
+        compatible = "zmk,input-mock";
+        event-startup-delay = <1000>;
+        event-period = <100>;
+        events
+            = <INPUT_EV_REL INPUT_REL_X 384 1>
+            , <INPUT_EV_REL INPUT_REL_X 384 1>
+            , <INPUT_EV_REL INPUT_REL_Y (-384) 1>
+            , <INPUT_EV_REL INPUT_REL_X 384 1>
+            , <INPUT_EV_REL INPUT_REL_X 384 1>
+            , <INPUT_EV_REL INPUT_REL_Y (-384) 1>
+            ;
+    };
+
+    trackball_listener {
+        compatible = "zmk,input-listener";
+        device = <&mock_trackball>;
+        input-processors
+            = <&tb_pointer>, <&tb_scroll>
+            , <&tb_mode_0>, <&tb_mode_1>, <&tb_mode_2>, <&tb_mode_3>, <&tb_mode_4>, <&tb_mode_5>
+            ;
+    };
+};
+
+&kscan {
+    // Each delay is the gap to the next key event, and the first is also waited before it: Scroll
+    // held 625-1700 ms, the mode held 1250-1600 ms.
+    events = <
+        ZMK_MOCK_PRESS(0,0,625)
+        ZMK_MOCK_PRESS(0,1,350)
+        ZMK_MOCK_RELEASE(0,1,100)
+        ZMK_MOCK_RELEASE(0,0,10)
+    >;
+};

@@ -28,18 +28,15 @@
   trackball_listener {
     compatible = "zmk,input-listener";
     device = <&trackball>;
-    // The gesture processor picks its profile by layer and stops the pointer by zeroing the
-    // movement, so it needs no override of its own.
-    input-processors = <&tb_pointer>, <&dax_gestures>;
-
-    scroll_override {
-      layers = <5>;  // SCROLL layer
-      input-processors
-        = <&tb_pointer>
-        , <&zip_xy_to_scroll_mapper>
-        , <&tb_scroll>
-        ;
-    };
+    // `tb_scroll` turns movement into scrolling on the layers it is set to, so the scroll layer is
+    // a runtime setting. The gesture processor picks its profile by layer and stops the pointer by
+    // zeroing the movement, so it needs no override of its own. It sits before the mode slots, so
+    // a gesture drawn while a mode slows the pointer keeps its usual size. Every mode that is on
+    // applies, in this order, so their speeds multiply.
+    input-processors
+      = <&tb_pointer>, <&tb_scroll>, <&dax_gestures>
+      , <&tb_mode_0>, <&tb_mode_1>, <&tb_mode_2>, <&tb_mode_3>, <&tb_mode_4>, <&tb_mode_5>
+      ;
   };
 };
 
