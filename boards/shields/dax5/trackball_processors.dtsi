@@ -33,7 +33,7 @@
     x-codes = <INPUT_REL_X>;
     y-codes = <INPUT_REL_Y>;
     xy-to-scroll;
-    active-layers = <(1 << 5)>;  // The Scroll layer, 6th in keymap order
+    active-layers = <(1 << 5)>;  // The Scroll layer, by its layer id
     y-invert;
     scale-divisor = <64>;
     track-remainders;
