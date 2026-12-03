@@ -4,12 +4,13 @@
 
 #define EMPTY_LAYER(name) name { bindings = <&trans &trans &trans &trans>; }
 
-// A mode made at runtime, here the first free slot at a third, slows scrolling too. The same three
-// reports come twice with the Scroll layer held: at 1000-1200 ms as they are, and at 1300-1500 ms
-// while the mode is held. The listener is dax5_R.overlay's, without the gestures.
-&tb_mode_0 {
-    scale-divisor = <3>;
-};
+// A mode made at runtime with a scroll curve of its own slows scrolling. zmk-dax-modules' test
+// curves (CONFIG_ZMK_DAX_POINTER_TEST_CURVES) give Scroll (slot 1) 121.6 steps an inch and the first
+// free slot (slot 2) 60.8, and `tb_speed` counts at 1406 CPI. The same three reports come twice
+// with the Scroll layer held: at 1000-1200 ms at Scroll's curve, 33 notches each, and at
+// 1300-1500 ms while the mode is held, at its curve: a mode a key calls wins over one on by its
+// layer. 384 counts there are 16.6 notches, plus what the first three left. The listener is
+// dax5_R.overlay's, without the gestures.
 
 / {
     keymap {
@@ -44,6 +45,7 @@
         input-processors
             = <&tb_pointer>, <&tb_scroll>
             , <&tb_mode_0>, <&tb_mode_1>, <&tb_mode_2>, <&tb_mode_3>, <&tb_mode_4>, <&tb_mode_5>
+            , <&tb_speed>
             ;
     };
 };

@@ -48,9 +48,9 @@ ZMK_TESTS_RESYNC=1 just test    # west update のあと
 | `combos` | 実行時 combo の既定値が発火する。`layers` に無いレイヤーが最上位のときは発火しない |
 | `trackball-pointer` / `-fixed` | `tb_pointer` の出力が、置き換え前の `zip_xy_transform (XY_SWAP \| Y_INVERT)` と同じ |
 | `gestures` | `config/gestures.dtsi` の組が、保持しているレイヤーに応じて切り替わる（Gesture → 戻る、MacGesture → Spotlight、何も保持しない → カーソル移動） |
-| `trackball-scroll` / `-fixed` | Scroll レイヤーの出力が、置き換え前の固定の処理と同じ（端数の持ち越しを含む）。`trackball-scroll` は `tb_scroll` の既定のレイヤー（id 5）で確かめる |
-| `trackball-mode` | ポインターモードのスロット（ここでは 1/3）を保持している間、スクロールも 1/3 になる |
-| `gestures-mode` | モード（1/10）を保持していてもジェスチャーは同じ大きさで認識され、モードだけを保持するとカーソル移動が 1/10 になる |
+| `trackball-scroll` / `-fixed` | Scroll レイヤーの出力が、置き換え前の固定の処理と同じ（端数の持ち越しを含む）。`trackball-scroll` は `tb_scroll` の既定のレイヤー（id 5）と `tb_speed` の既定のスクロールのカーブ（1406 CPI の数を約 1/64）で確かめる |
+| `trackball-mode` | スクロールのカーブを持つモードを押さえると、Scroll レイヤーのスクロールがそのカーブで遅くなる。モードのカーブは `zmk-dax-modules` のテスト用の書き込み（`CONFIG_ZMK_DAX_POINTER_TEST_CURVES`）で与える |
+| `gestures-mode` | ポインターを遅くするモードを押さえていても、ジェスチャーは同じ大きさで認識される。モードだけを押さえると、ポインターはそのモードのカーブで動く |
 
 - Docker が要る。ワークスペースを Docker のボリューム（`dax5-zmk-tests`）に写してから実行する。Zephyr と `modules/` は初回だけ写す
 - `-fixed` の 2 件は比較の基準で、対になるテストと期待値が同じであることに意味がある
@@ -60,7 +60,7 @@ ZMK_TESTS_RESYNC=1 just test    # west update のあと
 
 - `module/` - 空の CMakeLists.txt / Kconfig。west が Zephyr を `./zephyr` に取得するため、明示しないとこの repo の Zephyr モジュール定義が Zephyr 本体の `zephyr/CMakeLists.txt` を拾ってしまう
 - `tests/` - native_sim のテストと実行スクリプト
-- dax 系で共有する自作モジュール（マウスジェスチャー、OS レイヤー、トラックボールの CPI 設定、実行時 combo）は別 repo [`wadackel/zmk-dax-modules`](https://github.com/wadackel/zmk-dax-modules) にあり、`config/west.yml` から SHA で参照する
+- dax 系で共有する自作モジュール（マウスジェスチャー、OS レイヤー、トラックボールのモードと速さ、実行時 combo）は別 repo [`wadackel/zmk-dax-modules`](https://github.com/wadackel/zmk-dax-modules) にあり、`config/west.yml` から SHA で参照する
 - `boards/shields/dax5/` - Shield定義（dtsi, overlay, conf, Kconfig）
 - `config/` - キーマップ（`dax5.keymap`）、`west.yml`、ZMK Studio用 JSON
 - `tools/tester/` - キーマップテスターWebアプリ（Vite + HonoX）
@@ -90,24 +90,25 @@ dax5 は PAW3222 (PixArt) を採用する。PMW3610 とは異なり、ドライ�
 
 `trackball_listener` (`zmk,input-listener`) の input-processors チェーン:
 
-- **base chain**: `<&tb_pointer>, <&tb_scroll>, <&dax_gestures>, <&tb_mode_0>` … `<&tb_mode_5>`
-  - `tb_pointer` が物理方向 → ユーザ視点方向への補正と倍率を担う（実行時に調整できる。定義は `trackball_processors.dtsi`）
-  - `tb_scroll` は自分の `layers`（既定は Scroll レイヤー = id 5、`1 << 5`）のどれかが有効な間だけ X→HWHEEL, Y→WHEEL に変換し、向きの反転と粗さ（既定 1/64、分母が大きいほどゆっくり）を掛ける。それ以外のレイヤーでは素通し。**スクロールするレイヤーは daxial の Trackball 画面（Scroll の Layers）で実行時に変えられる**
-  - `dax_gestures` がマウスジェスチャーを判定する（定義は `config/gestures.dtsi`、モジュールは `zmk-dax-modules`）
+- **base chain**: `<&tb_pointer>, <&tb_scroll>, <&dax_gestures>, <&tb_mode_0>` … `<&tb_mode_5>, <&tb_speed>`
+  - `tb_pointer` が物理方向 → ユーザ視点方向への補正を担う（実行時に調整できる。定義は `trackball_processors.dtsi`）
+  - `tb_scroll` は自分の `layers`（既定は Scroll レイヤー = id 5、`1 << 5`）のどれかが有効な間だけ X→HWHEEL, Y→WHEEL に変換し、向きを反転する。それ以外のレイヤーでは素通し。**スクロールするレイヤーは daxial の Trackball 画面（Scroll の Layers）で実行時に変えられる**
+  - `dax_gestures` がマウスジェスチャーを判定する（定義は `config/gestures.dtsi`、モジュールは `zmk-dax-modules`）。モードと `tb_speed` より前にいるので、どの速さでもセンサーの数を見る
   - `tb_mode_0`〜`tb_mode_5` はポインターモードの空きスロット（下記）
+  - `tb_speed`（`dax,input-processor-speed`）がポインターとスクロールの速さを決める。チェーンの最後に置く（「CPI / 速さ」節）
 - スクロールのレイヤーを listener の layer override（`layers` はビルド時に固定）で持たないのは、実行時に変えられるようにするため（dax6 の ADR-0016 と同じ）
 
-`tb_pointer` は反転を「入替の前の軸」で判定する。`xy-swap; x-invert;` が、以前の `zip_xy_transform (XY_SWAP | Y_INVERT)` と同じ結果になる。`tb_scroll` より前にいるので、その倍率はスクロールにも掛かる。
+`tb_pointer` は反転を「入替の前の軸」で判定する。`xy-swap; x-invert;` が、以前の `zip_xy_transform (XY_SWAP | Y_INVERT)` と同じ結果になる。
 
 #### ポインターモード
 
 `dax,input-processor-pointer` の 1 つ 1 つがポインターモードで、`tb_mode_0`〜`tb_mode_5` は `display-name` を持たない空きスロット。daxial で名前を付けるとモードになり、Reset で空きに戻る。
 
-- 空きスロットは `called-only`（キーで呼んだときだけ有効）、×1、向きの変更なしなので、名前が無いうちは何も変えない
+- 空きスロットは `called-only`（キーで呼んだときだけ有効）、向きの変更なし、カーブなし（速さを変えない）なので、名前が無いうちは何も変えない
 - キーから呼ぶ: `&dax_mode_hold <slot>`（押している間）/ `&dax_mode_toggle <slot>`（押すたびに切替、再起動で切れる）。keymap は `<behaviors/pointer_mode.dtsi>` を include している。`slot` は devicetree の順番で、`tb_pointer` = 0、`tb_scroll` = 1、`tb_mode_0` = 2 … `tb_mode_5` = 7
-- スロットは WHEEL / HWHEEL も受け取るので、モードはスクロールにも効く
+- スロットは WHEEL / HWHEEL も受け取るので、モードの向きの設定はスクロールにも効く
 - `dax_gestures` より後ろにいるので、モードでカーソルを遅くしてもジェスチャーの大きさは変わらない
-- 有効なモードはチェーンの順にすべて掛かるので、倍率は掛け算になる
+- モードは倍率を持たず、自分のカーブ（ポインターとスクロールで別）を持つか、基準のカーブのまま。有効なモードの向きの設定はチェーンの順にすべて掛かるが、速さはカーブを持つモードのうち勝った 1 つのものだけが効く（「CPI / 速さ」節）
 - 今のところモードを呼ぶキーは keymap に無い。daxial でモードを作り、キーもそこで割り当てる
 
 #### マウスジェスチャー
@@ -135,9 +136,19 @@ base chain に `dax,input-processor-gesture` を 1 つだけ置き、どのジ�
 
 PMW3610 の `CONFIG_PMW3610_ORIENTATION_180` + `CONFIG_PMW3610_INVERT_X` + `CONFIG_PMW3610_INVERT_Y` の net 効果は `x = -raw_x, y = raw_y` で、PAW3222 で再現するなら `<&zip_xy_transform (INPUT_TRANSFORM_X_INVERT)>` 相当 (実機調整必須)。
 
-#### CPI / 感度
+#### CPI / 速さ
 
-CPI は DTS の `res-cpi` プロパティで設定 (`res-cpi = <1000>` で PMW3610_CPI=1000 相当)。範囲は driver の `RES_MIN=608` 〜 `RES_MAX=4826` (`zmk-driver-paw3222/src/paw3222.c` の `RES_STEP * 16..127`)。
+速さはボールの速さ（cm/s、直近 60 ms で測る）から絶対値へのカーブで決まる。縦軸はポインターが CPI、スクロールが 1 インチあたりのステップ数。カーブは基準のカーブ（base）か、そのカーブを持つモードのもので、キーで呼んだモードが条件で有効なモードより勝ち、同じ種類では後から有効になったものが勝つ。判断根拠は dax6 側の ADR-0018。
+
+| 項目 | 既定値（`trackball_processors.dtsi` の `tb_speed`） | 実行時の設定（`dax_pointer`） |
+|---|---|---|
+| 基準のポインターのカーブ | `pointer-curve = <0 1400>`（1400 CPI で平ら） | `base_pointer_curve` |
+| 基準のスクロールのカーブ | `scroll-curve = <0 219>`（21.9 ステップ/インチで平ら。1400 の 1/64。単位は 0.1 ステップ） | `base_scroll_curve` |
+| モードのカーブ | 無し（変えない） | `pointer_curve` / `scroll_curve`（モードのスロットごと） |
+
+- **センサーの解像度は設定ではない。** ファームウェアが、すべてのポインターのカーブの最高点以上で、センサーが取れる最小の値（608〜4826 CPI、38 刻み）に合わせる（`dax5_R.overlay` の `&tb_speed { sensor = <&trackball>; }`）。既定値では 1406 CPI で読み、1400 に縮める。カーブはどこでもセンサーの数を縮めるだけになる
+- `res-cpi = <1400>` は起動直後、`tb_speed` が解像度を決めるまでの値。ドライバーは 38 で割って切り捨てるので、この値は実際には 1368 CPI になる。カーブ以前のファームウェアはこの 1368 で動いていたので、既定値はそれよりポインターが 2.3%、スクロールが 2.5% 速い
+- ジェスチャーの `stroke-cpi = <1400>`（`config/gestures.dtsi`）は `stroke-size` を数える解像度。ファームウェアがセンサーの解像度に換算するので、カーブを変えてもストロークのボール上の長さは変わらない
 
 ### ロータリーエンコーダ
 - **型番**: EC11
@@ -284,15 +295,15 @@ invert / scroll-layers は **driver Kconfig ではなく ZMK input-processor** �
 |---|---|
 | キー割当・レイヤー名 | 公式 ZMK Studio の RPC |
 | エンコーダーの回転割当（レイヤー別・方向別） | `zmk-dax-modules` の `src/encoder/`（`dax_encoder`、値は `dax_settings` 経由） |
-| トラックボールの向き・倍率、Scroll の向き・粗さ・レイヤー、ポインターモード、マウスレイヤー | `zmk-dax-modules` の `src/pointer/`（`dax_pointer`、値は `dax_settings` 経由） |
+| トラックボールの向き、Scroll の向き・レイヤー、ポインターモード、速さのカーブ、マウスレイヤー | `zmk-dax-modules` の `src/pointer/`（`dax_pointer`、値は `dax_settings` 経由） |
 | combo | `zmk-dax-modules` の `src/combo/`（`dax_combo`） |
 | マクロ | `zmk-dax-modules` の `src/macro/`（`dax_macro`） |
 | マウスジェスチャー | `zmk-dax-modules`（`dax_gesture`、値は `dax_settings` 経由） |
-| PAW3222 の CPI | `zmk-dax-modules`（`dax_trackball`、値は `dax_settings` 経由） |
 
 - **keymap / overlay に書いた値は既定値で、アプリで保存した値が優先される。** 既定値を書き換えてフラッシュしても、保存済みの項目には反映されない。既定値に戻すにはアプリの reset か `settings_reset.uf2`（BLE のボンドも消える）
 - 設定の置き場は `zmk-dax-modules` の保存層（Zephyr の settings の `dax/<owner>/<key>`）。どの編集も Save まで RAM にあり、Discard で戻る
 - cormoran の `zmk-feature-custom-settings`、`zmk-module-runtime-input-processor`、`zmk-behavior-runtime-sensor-rotate`、`zmk-feature-runtime-macro` で保存した値は引き継いでいない。flash に残るが読まれない
+- カーブ以前に保存した倍率（`dax_pointer` の `scale_mul` / `scale_div`）と CPI（`dax_trackball` の `cpi`）も引き継いでいない。flash に残り、起動のたびに読み飛ばした旨のログが出る
 - combo は `config/dax5.keymap` の `runtime_combo_defaults`（`dax,runtime-combo-defaults`）に書く。`zmk,combos` のノードは無い
   - 判定は ZMK の `src/combo.c` の写しで、`zmk,combos` と同じに振る舞う。hold-tap の後、keymap の前でキーを受け取る。判断根拠は dax6 側の ADR-0015
   - cormoran の `zmk-feature-runtime-combo` で保存した combo は引き継いでいない。flash に残るが読まれない

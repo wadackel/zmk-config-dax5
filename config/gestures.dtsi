@@ -13,6 +13,10 @@
         compatible = "dax,input-processor-gesture";
         #input-processor-cells = <0>;
         stroke-size = <300>;
+        // The resolution stroke-size counts at, the base pointer curve's 1400 CPI. The firmware
+        // converts it to the resolution it runs the sensor at, so a stroke keeps its length on
+        // the ball whatever the speed curves.
+        stroke-cpi = <1400>;
         eager;
         idle-timeout-ms = <150>;
         gesture-cooldown-ms = <200>;

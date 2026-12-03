@@ -9,15 +9,13 @@
 
 #define EMPTY_LAYER(name) name { bindings = <&trans &trans &trans &trans>; }
 
-// A gesture is recognized from the movement before the modes, so a mode that slows the pointer
-// does not shrink it. The first free slot is set to a tenth, which would take the leftward stroke
-// below the stroke size. The stroke, downward once tb_pointer has turned it, is drawn with the
-// Gesture key held (its gesture fires at 1000 ms), then with the mode held too (the same gesture
-// at 2000 ms), and with the mode alone, as a pointer slowed to a tenth (at 3000 ms). The listener
-// is dax5_R.overlay's.
-&tb_mode_0 {
-    scale-divisor = <10>;
-};
+// A gesture is recognized from the movement before the modes and `tb_speed`, so a mode that slows
+// the pointer does not shrink it. zmk-dax-modules' test curves (CONFIG_ZMK_DAX_POINTER_TEST_CURVES)
+// give the first free slot (slot 2) a pointer curve of 608 CPI, and `tb_speed` counts at 1406 CPI,
+// where the stroke size of 300 at 1400 CPI is 301 counts. The 320-count stroke, downward once
+// tb_pointer has turned it, is drawn with the Gesture key held (its gesture fires at 1000 ms), then
+// with the mode held too (the same gesture at 2000 ms), and with the mode alone, as a pointer at
+// 608 of 1406 (138 at 3000 ms). The listener is dax5_R.overlay's.
 / {
     keymap {
         compatible = "zmk,keymap";
@@ -39,10 +37,10 @@
         event-startup-delay = <1000>;
         event-period = <1000>;
         events
-            = <INPUT_EV_REL INPUT_REL_X (-300) 1>
-            , <INPUT_EV_REL INPUT_REL_X (-300) 1>
-            , <INPUT_EV_REL INPUT_REL_X (-300) 1>
-            , <INPUT_EV_REL INPUT_REL_X (-300) 1>
+            = <INPUT_EV_REL INPUT_REL_X (-320) 1>
+            , <INPUT_EV_REL INPUT_REL_X (-320) 1>
+            , <INPUT_EV_REL INPUT_REL_X (-320) 1>
+            , <INPUT_EV_REL INPUT_REL_X (-320) 1>
             ;
     };
 
@@ -52,6 +50,7 @@
         input-processors
             = <&tb_pointer>, <&tb_scroll>, <&dax_gestures>
             , <&tb_mode_0>, <&tb_mode_1>, <&tb_mode_2>, <&tb_mode_3>, <&tb_mode_4>, <&tb_mode_5>
+            , <&tb_speed>
             ;
     };
 };
