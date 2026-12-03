@@ -30,21 +30,14 @@
     device = <&trackball>;
     // `tb_scroll` turns movement into scrolling on the layers it is set to, so the scroll layer is
     // a runtime setting. The gesture processor picks its profile by layer and stops the pointer by
-    // zeroing the movement, so it needs no override of its own. It sits before the mode slots and
-    // `tb_speed`, so a gesture sees the sensor's counts whatever speed is in use. Every mode that is
-    // on applies its direction settings, in this order; `tb_speed`, last, sets the speed.
+    // zeroing the movement, so it needs no override of its own. It sits before the mode slots, so
+    // a gesture drawn while a mode slows the pointer keeps its usual size. Every mode that is on
+    // applies, in this order, so their speeds multiply.
     input-processors
       = <&tb_pointer>, <&tb_scroll>, <&dax_gestures>
       , <&tb_mode_0>, <&tb_mode_1>, <&tb_mode_2>, <&tb_mode_3>, <&tb_mode_4>, <&tb_mode_5>
-      , <&tb_speed>
       ;
   };
-};
-
-// The speed processor sets the sensor's resolution from the pointer curves, so `res-cpi` below is
-// only the resolution until it does, shortly after boot.
-&tb_speed {
-  sensor = <&trackball>;
 };
 
 &pinctrl {

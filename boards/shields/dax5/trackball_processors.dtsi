@@ -4,14 +4,15 @@
 #include <dt-bindings/input/input-event-codes.h>
 
 / {
-  // Runtime-tunable replacements for the fixed transform processors
+  // Runtime-tunable replacements for the fixed transform/scaler processors
   // (zmk-dax-modules' dax,input-processor-pointer). The properties are the
   // defaults; a settings app changes them through the dax settings of the
   // `dax_pointer` owner, one slot per processor in this order.
   //
   // `tb_pointer` owns the sensor orientation. The processor inverts by the axis
   // an event had before the swap, so `xy-swap; x-invert;` is what
-  // `zip_xy_transform (XY_SWAP | Y_INVERT)` used to do.
+  // `zip_xy_transform (XY_SWAP | Y_INVERT)` used to do. It runs before
+  // `tb_scroll`, so its scale also multiplies scrolling.
   tb_pointer: tb_pointer {
     compatible = "dax,input-processor-pointer";
     display-name = "Pointer";
@@ -19,6 +20,7 @@
     y-codes = <INPUT_REL_Y>;
     xy-swap;
     x-invert;
+    track-remainders;
     #input-processor-cells = <0>;
   };
 
@@ -33,20 +35,22 @@
     xy-to-scroll;
     active-layers = <(1 << 5)>;  // The Scroll layer, by its layer id
     y-invert;
+    scale-divisor = <64>;
+    track-remainders;
     #input-processor-cells = <0>;
   };
 
   // Free mode slots: a settings app creates a mode by naming one, and a key calls it with
-  // &dax_mode_hold or &dax_mode_toggle. Until then it is off unless called, with no direction
-  // change and both curves unchanged, so an unnamed slot changes nothing. They sit after
-  // `tb_scroll` and take both axes of the pointer and of the wheel, so a mode's direction settings
-  // apply to scrolling as well.
+  // &dax_mode_hold or &dax_mode_toggle. Until then it is off unless called, at x1, with no
+  // direction change, so an unnamed slot changes nothing. They sit after `tb_scroll` and take both
+  // axes of the pointer and of the wheel, so a mode slows scrolling as well.
 #define DAX_MODE_SLOT(name)                                                                        \
   name: name {                                                                                     \
     compatible = "dax,input-processor-pointer";                                                    \
     x-codes = <INPUT_REL_X INPUT_REL_HWHEEL>;                                                      \
     y-codes = <INPUT_REL_Y INPUT_REL_WHEEL>;                                                       \
     called-only;                                                                                   \
+    track-remainders;                                                                              \
     #input-processor-cells = <0>;                                                                  \
   };
   DAX_MODE_SLOT(tb_mode_0)
@@ -55,16 +59,4 @@
   DAX_MODE_SLOT(tb_mode_3)
   DAX_MODE_SLOT(tb_mode_4)
   DAX_MODE_SLOT(tb_mode_5)
-
-  // How fast the pointer and scrolling go, after every mode in the chain: through the base curves,
-  // or the curve of the mode that wins (zmk-dax-modules' dax,input-processor-speed). A settings app
-  // changes the base curves through the `dax_pointer` settings `base_pointer_curve` and
-  // `base_scroll_curve`. The defaults are flat at the speeds of before curves: 1400 CPI, and
-  // scrolling at 1/64 of it, 21.9 steps an inch. The shield overlay names the sensor.
-  tb_speed: tb_speed {
-    compatible = "dax,input-processor-speed";
-    pointer-curve = <0 1400>;
-    scroll-curve = <0 219>;  // In tenths of a step per inch
-    #input-processor-cells = <0>;
-  };
 };
